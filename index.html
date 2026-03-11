@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meta Ads Dashboard — The House Painters</title>
+  <meta name="description" content="Live Meta Ads performance dashboard for The House Painters" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ===== LOADING OVERLAY ===== -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <p class="loading-text">Fetching campaign data…</p>
+</div>
+
+<!-- ===== API KEY MODAL (shown when no config.js found) ===== -->
+<div id="api-modal" class="hidden">
+  <div class="modal-box">
+    <h2>🔑 Connect Windsor.ai</h2>
+    <p>Enter your Windsor.ai API key to load Meta Ads data. This will be saved in your browser only — never transmitted anywhere except Windsor.ai.</p>
+    <div class="connector-row">
+      <div>
+        <label for="modal-api-key">Windsor.ai API Key</label>
+        <input type="password" id="modal-api-key" placeholder="Your API key…" autocomplete="off" />
+      </div>
+      <div>
+        <label for="modal-connector">Connector</label>
+        <input type="text" id="modal-connector" value="facebook" placeholder="facebook" />
+      </div>
+    </div>
+    <button class="btn btn-primary" id="modal-save-btn" onclick="saveApiKey()">Connect Dashboard</button>
+  </div>
+</div>
+
+<!-- ===== HEADER ===== -->
+<header>
+  <div class="header-brand">
+    <img
+      class="brand-logo"
+      src="https://thehousepainters.co.nz/wp-content/uploads/2018/03/the-house-painters.jpg"
+      alt="The House Painters"
+      onerror="this.style.display='none'"
+    />
+    <div class="brand-text">
+      <h1>Meta Ads Dashboard</h1>
+      <p>The House Painters · Live Performance</p>
+    </div>
+  </div>
+
+  <div class="header-controls">
+    <div class="date-range-group">
+      <button data-period="yesterday">Yesterday</button>
+      <button data-period="7d">Last 7 Days</button>
+      <button data-period="30d" class="active">Last 30 Days</button>
+    </div>
+    <span class="last-updated" id="last-updated">—</span>
+    <button class="refresh-btn" onclick="refreshData()" title="Refresh data">↻ Refresh</button>
+  </div>
+</header>
+
+<!-- ===== MAIN ===== -->
+<main>
+
+  <!-- Alert Banner -->
+  <div id="alert-banner">
+    <span class="alert-icon">⚠️</span>
+    <div class="alert-content">
+      <strong>High CPL Alert — Action Required</strong>
+      <div id="alert-campaigns"></div>
+    </div>
+  </div>
+
+  <!-- Error Banner -->
+  <div id="error-banner">
+    <span>⚠️</span>
+    <p id="error-message"></p>
+    <button class="dismiss-btn" onclick="dismissError()">Dismiss</button>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="cards-grid">
+    <div class="card spend">
+      <div class="card-label">Total Spend</div>
+      <div class="card-value" id="card-spend">—</div>
+      <div class="card-sub" id="card-spend-sub">Loading…</div>
+    </div>
+    <div class="card leads">
+      <div class="card-label">Total Leads</div>
+      <div class="card-value" id="card-leads">—</div>
+      <div class="card-sub" id="card-leads-sub">Loading…</div>
+    </div>
+    <div class="card cpl">
+      <div class="card-label">Average CPL</div>
+      <div class="card-value" id="card-cpl">—</div>
+      <div class="card-sub" id="card-cpl-sub">Cost per lead</div>
+    </div>
+    <div class="card best">
+      <div class="card-label">Best Performing Campaign</div>
+      <div class="card-value" id="card-best">—</div>
+      <div class="card-sub" id="card-best-sub">Lowest CPL</div>
+    </div>
+  </div>
+
+  <!-- Line Chart: Daily Spend & Leads -->
+  <div class="charts-row">
+    <div class="chart-panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Daily Spend &amp; Leads</div>
+          <div class="panel-subtitle" id="line-chart-subtitle">Last 30 days</div>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#58a6ff"></div>Spend
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#3fb950"></div>Leads
+          </div>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="line-chart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Charts: CPL bar + Impressions bar -->
+  <div class="bottom-charts">
+    <div class="chart-panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">CPL by Campaign</div>
+          <div class="panel-subtitle">Cost per lead · $80 threshold shown</div>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="cpl-chart"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Spend by Campaign</div>
+          <div class="panel-subtitle">Total ad spend per campaign</div>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="spend-chart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Campaign Table -->
+  <div class="table-panel">
+    <div class="panel-header">
+      <div>
+        <div class="panel-title">Campaign Breakdown</div>
+        <div class="panel-subtitle">Click column headers to sort · Red rows = CPL &gt; $<span id="table-cpl-threshold">80</span></div>
+      </div>
+      <button class="btn btn-secondary" onclick="exportCSV()" style="font-size:0.8rem;padding:0.4rem 0.9rem;">⬇ Export CSV</button>
+    </div>
+    <div class="table-wrapper">
+      <table id="campaign-table">
+        <thead>
+          <tr>
+            <th data-col="campaign"    data-type="string">Campaign</th>
+            <th data-col="spend"       data-type="number">Spend</th>
+            <th data-col="leads"       data-type="number">Leads</th>
+            <th data-col="cpl"         data-type="number">CPL</th>
+            <th data-col="impressions" data-type="number">Impressions</th>
+            <th data-col="clicks"      data-type="number">Clicks</th>
+            <th data-col="ctr"         data-type="number">CTR</th>
+            <th data-col="roas"        data-type="number">ROAS</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <tr><td colspan="8" class="empty-state">Loading campaign data…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+  <p>The House Painters · Meta Ads Dashboard · Data via <a href="https://windsor.ai" target="_blank" style="color:var(--blue);text-decoration:none;">Windsor.ai</a> · Auto-refreshes every 24 hours</p>
+</footer>
+
+<!-- Config (gitignored) then app logic -->
+<script src="config.js" onerror="window.__noConfig=true"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
