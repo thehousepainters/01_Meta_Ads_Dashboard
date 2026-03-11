@@ -5,7 +5,7 @@
 
 // ── Constants ─────────────────────────────────────
 const WINDSOR_BASE  = 'https://connectors.windsor.ai';
-const FIELDS        = 'campaign,date,spend,impressions,clicks,ctr,leads,purchase_roas';
+const FIELDS        = 'campaign,date,spend,impressions,clicks,ctr,actions_lead,actions_onsite_conversion_lead_grouped,cost_per_action_type_lead,website_purchase_roas_offsite_conversion_fb_pixel_purchase';
 const DEFAULT_PERIOD = '30d';
 
 // ── State ─────────────────────────────────────────
@@ -107,22 +107,29 @@ function processData(rows) {
   rows.forEach(row => {
     const name = row.campaign || row.campaign_name || 'Unknown';
     if (!campMap[name]) {
-      campMap[name] = { campaign: name, spend: 0, leads: 0, impressions: 0, clicks: 0, roas_sum: 0, roas_count: 0 };
+      campMap[name] = { campaign: name, spend: 0, leads: 0, impressions: 0, clicks: 0, cpl_sum: 0, cpl_count: 0, roas_sum: 0, roas_count: 0 };
     }
     const c = campMap[name];
     c.spend       += num(row.spend);
-    c.leads       += num(row.leads);
+    // leads: prefer actions_lead, fall back to onsite_conversion_lead_grouped
+    c.leads       += num(row.actions_lead) || num(row.actions_onsite_conversion_lead_grouped);
     c.impressions += num(row.impressions);
     c.clicks      += num(row.clicks);
-    if (num(row.purchase_roas) > 0) {
-      c.roas_sum   += num(row.purchase_roas);
+    // CPL: use Windsor.ai's pre-calculated value if available, else accumulate for averaging
+    if (num(row.cost_per_action_type_lead) > 0) {
+      c.cpl_sum   += num(row.cost_per_action_type_lead);
+      c.cpl_count += 1;
+    }
+    if (num(row.website_purchase_roas_offsite_conversion_fb_pixel_purchase) > 0) {
+      c.roas_sum   += num(row.website_purchase_roas_offsite_conversion_fb_pixel_purchase);
       c.roas_count += 1;
     }
   });
 
   const byCampaign = Object.values(campMap).map(c => ({
     ...c,
-    cpl:  c.leads > 0 ? c.spend / c.leads : null,
+    // Use Windsor's pre-calculated CPL average if available, else derive from spend/leads
+    cpl:  c.cpl_count > 0 ? c.cpl_sum / c.cpl_count : (c.leads > 0 ? c.spend / c.leads : null),
     ctr:  c.impressions > 0 ? (c.clicks / c.impressions) * 100 : 0,
     roas: c.roas_count > 0 ? c.roas_sum / c.roas_count : null
   }));
@@ -134,7 +141,7 @@ function processData(rows) {
     if (!d) return;
     if (!dateMap[d]) dateMap[d] = { date: d, spend: 0, leads: 0 };
     dateMap[d].spend += num(row.spend);
-    dateMap[d].leads += num(row.leads);
+    dateMap[d].leads += num(row.actions_lead) || num(row.actions_onsite_conversion_lead_grouped);
   });
   const byDate = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
 
